@@ -6,6 +6,10 @@ from tqdm import tqdm
 logger = logging.getLogger(__name__)
 
 
+class OllamaConnectionError(RuntimeError):
+    """Raised when the local Ollama service cannot be reached."""
+
+
 def __pull_model(name: str) -> None:
     current_digest, bars = "", {}
     for progress in ollama.pull(name, stream=True):
@@ -46,8 +50,16 @@ def get_list_of_models() -> list[str]:
     Returns:
         list[str]: A list of model names that support tool calling.
     """
+    try:
+        local_models = ollama.list()["models"]
+    except Exception as exc:
+        raise OllamaConnectionError(
+            "Unable to communicate with Ollama at http://localhost:11434. "
+            "Start Ollama and refresh the model list."
+        ) from exc
+
     models = []
-    for model in ollama.list()["models"]:
+    for model in local_models:
         try:
             info = ollama.show(model.model)
             capabilities = getattr(info, "capabilities", None) or []
@@ -56,7 +68,7 @@ def get_list_of_models() -> list[str]:
         except Exception:
             # Skip models we can't inspect
             continue
-    return models
+    return sorted(models)
 
 
 def check_if_model_is_available(model_name: str) -> None:

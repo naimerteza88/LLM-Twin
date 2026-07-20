@@ -1,14 +1,5 @@
-"""Core module for local LLM with RAG functionality."""
+"""Core functionality for the local RAG application.
 
-from core.agent import ResearchAgent, create_research_agent
-from core.document_loader import load_documents, load_documents_into_database
-from core.models import check_if_model_is_available, get_list_of_models
-
-__all__ = [
-    "ResearchAgent",
-    "create_research_agent",
-    "load_documents",
-    "load_documents_into_database",
-    "check_if_model_is_available",
-    "get_list_of_models",
-]
+Submodules are intentionally not imported here. Avoiding eager imports keeps
+settings and test utilities usable when the Ollama service is not running.
+"""

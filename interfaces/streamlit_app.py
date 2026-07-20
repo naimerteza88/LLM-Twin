@@ -16,7 +16,12 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
 from core.agent import create_research_agent
-from core.models import check_if_model_is_available, get_list_of_models
+from core.models import (
+    OllamaConnectionError,
+    check_if_model_is_available,
+    get_list_of_models,
+)
+from core.settings import AppSettings
 
 # Disable qwen3-family thinking mode for responsive UI (avoids 8K+ token
 # runaway generation). Non-qwen models ignore this key.
@@ -24,7 +29,8 @@ APP_MODEL_SETTINGS: ModelSettings = {
     "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}
 }
 # Prevent infinite search loops in the live UI.
-APP_USAGE_LIMITS = UsageLimits(tool_calls_limit=4)
+SETTINGS = AppSettings.from_env()
+APP_USAGE_LIMITS = UsageLimits(tool_calls_limit=SETTINGS.max_tool_calls)
 
 
 def convert_to_pydantic_messages(
@@ -45,12 +51,23 @@ def reset_conversation() -> None:
     st.session_state.messages = []
 
 
-EMBEDDING_MODEL = "nomic-embed-text"
-DEFAULT_MODEL = "qwen3.5:9b"
-DEFAULT_FOLDER = "Research"
+EMBEDDING_MODEL = SETTINGS.embedding_model
+DEFAULT_MODEL = SETTINGS.default_model
+DEFAULT_FOLDER = SETTINGS.default_folder
+
+
+def load_model_list() -> tuple[list[str], str | None]:
+    """Return tool-capable local models and a user-facing connection error."""
+    try:
+        return get_list_of_models(), None
+    except OllamaConnectionError as exc:
+        return [], str(exc)
+
 
 if "list_of_models" not in st.session_state:
-    st.session_state["list_of_models"] = get_list_of_models()
+    models, model_error = load_model_list()
+    st.session_state["list_of_models"] = models
+    st.session_state["model_error"] = model_error
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -66,12 +83,35 @@ with st.sidebar:
     )
     st.divider()
 
+    if st.button("Refresh Models", use_container_width=True):
+        models, model_error = load_model_list()
+        st.session_state["list_of_models"] = models
+        st.session_state["model_error"] = model_error
+        if not models:
+            st.session_state.pop("agent", None)
+        st.rerun()
+
     # Settings section - pre-select default model if available
     model_list = st.session_state["list_of_models"]
-    default_index = (
-        model_list.index(DEFAULT_MODEL) if DEFAULT_MODEL in model_list else 0
-    )
-    selected_model = st.selectbox("Model:", model_list, index=default_index)
+    selected_model: str | None = None
+    if model_list:
+        default_index = (
+            model_list.index(DEFAULT_MODEL) if DEFAULT_MODEL in model_list else 0
+        )
+        selected_model = st.selectbox("Model:", model_list, index=default_index)
+        if selected_model.endswith(":4b") or selected_model.startswith("qwen3:4b"):
+            st.caption(
+                "4B is hardware-friendly but may occasionally miss document searches. "
+                "Use qwen3:8b when answer quality matters more than speed."
+            )
+    else:
+        if st.session_state.get("model_error"):
+            st.error(st.session_state["model_error"])
+        else:
+            st.warning("No local tool-capable model found.")
+        st.code("ollama pull qwen3:4b", language="powershell")
+        st.caption("After the download finishes, select Refresh Models.")
+
     folder_path = st.text_input("Documents folder:", DEFAULT_FOLDER)
 
 # Validate folder path
@@ -82,7 +122,7 @@ if folder_path and not valid_folder:
     )
 
 # Initialize or reinitialize agent when model or folder changes
-if valid_folder and (
+if selected_model and valid_folder and (
     "agent" not in st.session_state
     or st.session_state.get("ollama_model") != selected_model
     or st.session_state.get("folder_path") != folder_path
@@ -124,7 +164,7 @@ if valid_folder and (
 
 # Re-index button in sidebar
 with st.sidebar:
-    if valid_folder and st.button("Re-index Documents"):
+    if selected_model and valid_folder and st.button("Re-index Documents"):
         # Clean up old agent to prevent stale LanceDB references
         if "agent" in st.session_state:
             del st.session_state["agent"]
@@ -168,7 +208,7 @@ I can answer questions about your documents using RAG (Retrieval-Augmented Gener
     )
 
 # Chat interface
-if "agent" in st.session_state:
+if "agent" in st.session_state and selected_model and valid_folder:
     if prompt := st.chat_input("Question"):
         st.session_state.messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
@@ -223,6 +263,15 @@ if "agent" in st.session_state:
                 )
             except Exception as e:
                 st.error(f"Error processing question: {e}")
+elif not selected_model:
+    st.info(
+        "Start Ollama, install a tool-capable model, and use **Refresh Models** "
+        "in the sidebar."
+    )
+    st.chat_input("Question", disabled=True)
+elif not valid_folder:
+    st.info("Enter a valid document folder in the sidebar to initialize the agent.")
+    st.chat_input("Question", disabled=True)
 else:
     st.warning("Initializing agent...")
     st.chat_input("Question", disabled=True)

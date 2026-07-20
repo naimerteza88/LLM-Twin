@@ -1,73 +1,282 @@
-# Local LLM with RAG
+# Local LLM with Agentic RAG — Intel/16 GB Edition
 
-<p align="center">
-    <img src="images/wizard_experimenting.jpg" alt="A wizard experimenting - Leonardo AI" width="600">
-</p>
+A Windows-focused learning project for asking questions about local documents
+with Ollama, Pydantic AI, LanceDB, MarkItDown, and Streamlit.
 
-This project is an experimental sandbox for testing out ideas related to running local Large Language Models (LLMs) with [Ollama](https://ollama.ai/) and [Pydantic AI](https://ai.pydantic.dev/) to perform **agentic** Retrieval-Augmented Generation (RAG) for answering questions based on your documents. The agent can decide when and how to search documents, unlike fixed RAG pipelines. We use Ollama to create embeddings with [nomic-embed-text](https://ollama.com/library/nomic-embed-text) stored in [LanceDB](https://lancedb.com/) for vector search.
+This derivative is configured for a PC with **16 GB RAM and Intel UHD Graphics
+770**. It uses `qwen3:4b` as the safe first-run model and supports upgrading to
+`qwen3:8b` when better tool-calling reliability is more important than speed.
 
-<p align="center">
-    <img src="images/streamlit_ui.png" alt="Screenshot of Streamlit web UI" width="600">
-</p>
+> [!IMPORTANT]
+> Intel UHD 770 uses shared system memory and does not provide NVIDIA CUDA.
+> Current Ollama versions may accelerate it through Vulkan, but CPU or mixed
+> CPU/GPU processing is normal. The 4B profile validates the setup; the 8B
+> profile generally provides better agentic RAG quality.
+
+## What the application does
+
+1. Converts supported documents into text with MarkItDown.
+2. Splits the text into overlapping chunks.
+3. Creates local embeddings with `nomic-embed-text` through Ollama.
+4. Stores vectors in a local LanceDB database under `storage/`.
+5. Lets the language model decide when to search the document database.
+6. Streams an answer in Streamlit with source references.
+
+```mermaid
+flowchart TD
+    A["Local documents"] --> B["MarkItDown"]
+    B --> C["Ollama embeddings"]
+    C --> D["LanceDB"]
+    E["Question"] --> F["Pydantic AI agent"]
+    F --> D
+    D --> F
+    F --> G["Streamlit answer"]
+```
+
+Supported inputs include PDF, DOCX, PPTX, XLSX, Markdown, HTML, CSV, and JSON.
+
+## Hardware profiles
+
+| Profile | Model | Approximate model download | Trade-off |
+| --- | --- | ---: | --- |
+| `light` | `qwen3:4b` | 2.5 GB | Safer first run; may occasionally miss a document search |
+| `quality` | `qwen3:8b` | 5.2 GB | Better tool calling; slower and uses more memory |
+
+The upstream default `qwen3.5:9b` is about 6.6 GB before runtime overhead. It is
+not the default here because Windows, the vector database, context cache, and
+the model must share 16 GB of system RAM.
 
 ## Requirements
 
-- [Ollama](https://ollama.ai/) version 0.13.5 or higher.
+- Windows 11 recommended
+- Git
+- [Ollama for Windows](https://ollama.com/download/windows)
+- [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
+- At least 12 GB free disk space for dependencies, one language model, and caches
 
-## Setup
+Install Git and `uv` from PowerShell:
 
-1. Clone this repository to your local machine.
-2. Install UV using instructions from the Astral site, [Installation](https://docs.astral.sh/uv/#installation)
-3. Create a virtual environment and install required Python packages by running `uv sync`
+```powershell
+winget install --id Git.Git -e
+winget install --id astral-sh.uv -e
+```
 
-## Running the Application
+Install Ollama from its official Windows installer, start it once, and verify:
 
-Run the Streamlit application:
+```powershell
+ollama --version
+curl.exe http://localhost:11434/api/version
+```
 
-```bash
+## Quick start on Windows
+
+Open PowerShell in the repository folder. If script execution is restricted,
+allow it for the current PowerShell process only:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+```
+
+Run the light setup:
+
+```powershell
+.\scripts\setup_windows.ps1 -Profile light
+```
+
+The script installs Python 3.13 through `uv`, synchronizes dependencies, pulls
+the embedding and language models, and verifies the installation.
+
+For the higher-quality 8B model:
+
+```powershell
+.\scripts\setup_windows.ps1 -Profile quality
+```
+
+Start the application:
+
+```powershell
+.\scripts\run_windows.ps1
+```
+
+Or start it directly:
+
+```powershell
 uv run streamlit run interfaces/streamlit_app.py
 ```
 
-This will start a local web server and open a new tab in your default web browser. The UI allows you to select models, specify a document folder, and chat with your documents.
+Open <http://localhost:8501> if the browser does not open automatically.
 
-**Note:** The first time you run the project, it will download the necessary models from Ollama for the LLM and embeddings. This may take some time depending on your internet connection.
+## Using your documents safely
 
-### Model Requirements
+The included `Research/` directory provides upstream demonstration documents.
+For personal use, place confidential or institution-owned material **outside
+this Git repository** and enter its absolute path in the Streamlit sidebar.
 
-**Important:** The selected LLM must support **tool calling** (function calling). The application uses an agentic approach where the model decides when to search documents, which requires tool calling capability. Models without this feature will not work correctly—they may fail silently, output raw tool syntax, or ignore documents entirely.
+Example:
 
-Not all Ollama models support tool calling reliably. We tested several model families and sizes to find the best options for this RAG application.
+```text
+C:\Users\YOUR_NAME\Documents\RAG-Private
+```
 
-**Recommended Models (Benchmarked):**
-- **qwen3.5:9b** - Best overall: highest quality (4.3/5 avg on 14-question eval), ~40% faster than qwen3:8b, multimodal (vision), 256K context. Current default.
-- **qwen3:8b** - Strong alternative (4.4/5), slightly slower. Reliable tool calling.
-- **qwen3:14b** - Same quality tier as 8b/9b but ~50% slower. No quality advantage for this RAG task.
+Do not commit student data, employee information, Jira exports, credentials,
+internal URLs, unpublished policy documents, or other restricted material.
+The project ignores `private-docs/`, `Research/private/`, and `data-private/`,
+but an external folder is safer.
 
-These models were benchmarked using an automated eval harness (`bench/`) with a 480B cloud model (qwen3-coder) as the LLM judge. All three handle tool calling reliably and produce accurate, well-formatted answers.
+After adding or changing files, select **Re-index Documents** in the sidebar.
 
-**Not recommended for agentic RAG:**
-- **lfm2.5:8b-a1b** - Fast (26s/question) but unreliable: failed to call the search tool on 30% of questions. Only ~1B active parameters (despite the 8B label).
+## Configuration
 
-**Why Model Size Matters:**
+The Windows run script accepts overrides:
 
-Smaller models (under 8B parameters, or hybrid models with few active parameters) struggle with agentic RAG tasks:
-- They may fail to call the search tool when needed
-- They often hallucinate instead of searching documents
-- Some get stuck in search loops, calling the tool repeatedly without converging
+```powershell
+.\scripts\run_windows.ps1 `
+    -Model qwen3:8b `
+    -DocumentsFolder "C:\Users\YOUR_NAME\Documents\RAG-Private" `
+    -MaxToolCalls 4
+```
 
-The app includes safeguards (thinking-mode disabled, 4-search cap per question) to keep responses responsive and prevent runaway behavior.
+The application also reads these environment variables:
 
-### Supported Document Formats
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `RAG_DEFAULT_MODEL` | `qwen3:4b` | Initially selected Ollama model |
+| `RAG_EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model |
+| `RAG_DEFAULT_FOLDER` | `Research` | Initial document directory |
+| `RAG_MAX_TOOL_CALLS` | `4` | Search-call limit per question |
 
-The application uses [MarkItDown](https://github.com/microsoft/markitdown) to load documents:
-- PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx)
-- Markdown (.md), HTML, CSV, JSON
+The app disables Qwen thinking mode for responsive local inference and limits
+search calls to avoid runaway loops.
 
-## Technologies Used
+## Verify and test
 
-- [Pydantic AI](https://ai.pydantic.dev/): Type-safe agent framework with tool calling
-- [Ollama](https://ollama.ai/): Platform for running Large Language Models locally
-- [LanceDB](https://lancedb.com/): Vector database for storing and retrieving embeddings
-- [MarkItDown](https://github.com/microsoft/markitdown): Microsoft's document converter for PDF, Office files, and more
-- [Streamlit](https://streamlit.io/): Web framework for interactive applications
-- [UV](https://astral.sh/uv): Fast Python package installer and resolver
+Verify a completed light installation:
+
+```powershell
+uv run python scripts/verify_setup.py --expected-model qwen3:4b
+```
+
+Run automated tests and linting:
+
+```powershell
+uv run pytest
+uv run ruff check .
+```
+
+GitHub Actions repeats these checks on pushes and pull requests without needing
+an Ollama server or a downloaded model.
+
+For a quick local benchmark without a cloud judge:
+
+```powershell
+uv run python -m bench --models qwen3:4b qwen3:8b --limit 3 --no-judge
+```
+
+Benchmarking runs real model inference and can be slow on this hardware. Results
+are written under the ignored `bench/results/` directory.
+
+## Performance checks
+
+While an answer is generating, open another PowerShell window:
+
+```powershell
+ollama ps
+```
+
+This indicates whether the loaded model is using CPU, GPU, or a mixture. You can
+also inspect **Task Manager → Performance → GPU** and select a Compute or Vulkan
+graph. Shared GPU memory is taken from the same 16 GB system RAM.
+
+If Vulkan is unstable, force CPU inference and restart Ollama:
+
+```powershell
+setx OLLAMA_VULKAN 0
+```
+
+To remove that user-level override later:
+
+```powershell
+[Environment]::SetEnvironmentVariable("OLLAMA_VULKAN", $null, "User")
+```
+
+## Troubleshooting
+
+### No model appears in the sidebar
+
+```powershell
+ollama pull qwen3:4b
+ollama list
+```
+
+Then select **Refresh Models**. The app deliberately lists only models that
+advertise tool-calling support.
+
+### Ollama connection error
+
+Start Ollama from the Windows Start menu and verify:
+
+```powershell
+curl.exe http://localhost:11434/api/version
+```
+
+### High memory use or an unresponsive PC
+
+- Use `qwen3:4b`.
+- Close browsers, Docker Desktop, virtual machines, and games.
+- Use **New Chat** periodically so conversation history stays short.
+- Keep Ollama's default context size for the first run.
+- Unload a model after use with `ollama stop qwen3:4b`.
+
+### The model answers without searching documents
+
+This is a known small-model trade-off. Retry with a focused question or move to
+the quality profile:
+
+```powershell
+ollama pull qwen3:8b
+.\scripts\run_windows.ps1 -Model qwen3:8b
+```
+
+### Documents changed but answers did not
+
+Select **Re-index Documents**. The local vector store is intentionally excluded
+from Git through `.gitignore`.
+
+## Repository hygiene
+
+Before every commit:
+
+```powershell
+git status --short
+git diff --cached
+```
+
+Commit source code, tests, lockfiles, safe documentation, and synthetic sample
+data. Never commit `.venv/`, `storage/`, `.env`, local model weights, private
+documents, API keys, or production exports.
+
+Use [`LEARNING_NOTES.md`](LEARNING_NOTES.md) to record honest experiments and
+limitations. See [`ATTRIBUTION.md`](ATTRIBUTION.md) for upstream credit.
+
+## Project structure
+
+```text
+core/                       RAG agent, document loader, models, settings
+interfaces/streamlit_app.py Streamlit user interface
+scripts/setup_windows.ps1   Hardware-profile setup automation
+scripts/run_windows.ps1     Configurable Windows launcher
+scripts/verify_setup.py      Local environment verification
+tests/                      Automated tests
+Research/                   Upstream public demonstration documents
+storage/                    Generated local vector database; ignored by Git
+```
+
+## Attribution and license
+
+This project is derived from
+[`amscotti/local-LLM-with-RAG`](https://github.com/amscotti/local-LLM-with-RAG)
+by Anthony Scotti. The original copyright notice is retained.
+
+The software is distributed under the [MIT License](LICENSE). The bundled model
+files are downloaded separately through Ollama and may have their own licenses.
+No model weights are stored in this repository.

@@ -14,7 +14,7 @@ from pathlib import Path
 from bench.judge import judge_answer
 from bench.runner import run_model
 
-DEFAULT_MODELS = ["qwen3.5:9b"]
+DEFAULT_MODELS = ["qwen3:4b"]
 DEFAULT_JUDGE = "qwen3-coder:480b-cloud"
 HERE = Path(__file__).resolve().parent
 DEFAULT_QUESTIONS = HERE / "questions.jsonl"

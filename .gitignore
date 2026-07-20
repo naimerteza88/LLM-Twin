@@ -134,5 +134,18 @@ dmypy.json
 cython_debug/
 
 .DS_Store
-storage
+storage/
 bench/results/
+
+# Private/local RAG inputs. Keep sensitive documents outside the repository.
+private-docs/
+Research/private/
+data-private/
+
+# Local model weights and generated artifacts
+*.gguf
+*.safetensors
+
+# Local configuration variants (a safe .env.example may be committed)
+.env.*
+!.env.example
