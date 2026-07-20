@@ -108,9 +108,10 @@ Open <http://localhost:8501> if the browser does not open automatically.
 
 ## Using your documents safely
 
-The included `Research/` directory provides upstream demonstration documents.
-For personal use, place confidential or institution-owned material **outside
-this Git repository** and enter its absolute path in the Streamlit sidebar.
+The included `Research/project_phoenix.md` file provides a small, completely
+synthetic demonstration document. For personal use, place confidential or
+institution-owned material **outside this Git repository** and enter its
+absolute path in the Streamlit sidebar.
 
 Example:
 
@@ -267,7 +268,7 @@ scripts/setup_windows.ps1   Hardware-profile setup automation
 scripts/run_windows.ps1     Configurable Windows launcher
 scripts/verify_setup.py      Local environment verification
 tests/                      Automated tests
-Research/                   Upstream public demonstration documents
+Research/                   Synthetic demonstration document
 storage/                    Generated local vector database; ignored by Git
 ```
 
