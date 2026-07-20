@@ -1,17 +1,4 @@
-# Local LLM with Agentic RAG — Intel/16 GB Edition
-
-A Windows-focused learning project for asking questions about local documents
-with Ollama, Pydantic AI, LanceDB, MarkItDown, and Streamlit.
-
-This derivative is configured for a PC with **16 GB RAM and Intel UHD Graphics
-770**. It uses `qwen3:4b` as the safe first-run model and supports upgrading to
-`qwen3:8b` when better tool-calling reliability is more important than speed.
-
-> [!IMPORTANT]
-> Intel UHD 770 uses shared system memory and does not provide NVIDIA CUDA.
-> Current Ollama versions may accelerate it through Vulkan, but CPU or mixed
-> CPU/GPU processing is normal. The 4B profile validates the setup; the 8B
-> profile generally provides better agentic RAG quality.
+# Local LLM with Agentic RAG
 
 ## What the application does
 
